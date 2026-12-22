@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Fortsätt arbetet"
+  short_description: "Återuppta Beton från senaste lokala kontrollpunkt"
+  default_prompt: "$beton-continue Återuppta det senast godkända arbetet i det här projektet."

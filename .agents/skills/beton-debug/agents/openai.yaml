@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Felsökning"
+  short_description: "Felsök simulering, indata och tillstånd i Beton"
+  default_prompt: "$beton-debug Hjälp mig att återskapa och isolera ett fel i Beton."

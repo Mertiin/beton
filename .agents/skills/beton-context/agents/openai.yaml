@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Projektöversikt"
+  short_description: "Hitta spelkod, beroenden och berörda paket"
+  default_prompt: "$beton-context Visa relevanta filer, beroenden och lokala ändringar för mitt spel."

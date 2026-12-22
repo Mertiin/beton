@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Webbläsartest"
+  short_description: "Kontrollera bild, indata och fel i lokala webbspel"
+  default_prompt: "$beton-browser-test Bygg och testa Meridian lokalt och visa resultatet."

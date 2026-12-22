@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Verifiering"
+  short_description: "Planera och kör relevanta tester i Beton"
+  default_prompt: "$beton-verify Kontrollera ändringarna och rapportera fel och överhoppade tester."

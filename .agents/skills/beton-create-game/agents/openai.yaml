@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Nytt spel"
+  short_description: "Planera och bygg ett nytt spel i Beton"
+  default_prompt: "$beton-create-game Föreslå ett nytt spel med testbara mål utifrån min idé."

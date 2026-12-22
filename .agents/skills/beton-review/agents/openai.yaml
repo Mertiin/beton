@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beton · Kvalitetsgranskning"
+  short_description: "Granska ändringar mot spelkrav och testresultat"
+  default_prompt: "$beton-review Granska ändringarna och prioritera konkreta fel och testluckor."
