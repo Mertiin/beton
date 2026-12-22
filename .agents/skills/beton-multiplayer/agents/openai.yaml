@@ -1,4 +1,4 @@
 interface:
-  display_name: "Beton · Lokalt nätverksspel"
-  short_description: "Testa Burrow med två klienter och återspelning"
-  default_prompt: "$beton-multiplayer Testa en lokal Burrow-duell och kontrollera återspelningen."
+  display_name: "Beton · Multiplayer Testing"
+  short_description: "Test Burrow with two local clients and a replay"
+  default_prompt: "$beton-multiplayer Test a local Burrow duel and verify its replay."

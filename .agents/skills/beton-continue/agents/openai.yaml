@@ -1,4 +1,4 @@
 interface:
-  display_name: "Beton · Fortsätt arbetet"
-  short_description: "Återuppta Beton från senaste lokala kontrollpunkt"
-  default_prompt: "$beton-continue Återuppta det senast godkända arbetet i det här projektet."
+  display_name: "Beton · Continue Work"
+  short_description: "Resume Beton from the latest local checkpoint"
+  default_prompt: "$beton-continue Resume the latest approved work in this project."

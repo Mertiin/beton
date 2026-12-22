@@ -2,7 +2,7 @@
 
 Decision record · 21 December 2026 · Single developer, Codex Plus
 
-Optimize for fewer model tokens at equal acceptance quality, then shorter elapsed time. Prefer local CPU/GPU work. Keep instructions and technical documents in English. Discuss decisions with the owner in Swedish. Keep this tooling in the repository. No paid API or external service is required for the foundation.
+Optimize for fewer model tokens at equal acceptance quality, then shorter elapsed time. Prefer local CPU/GPU work. Keep instructions and technical documents in English. Discuss decisions with the owner in English unless asked otherwise. Keep this tooling in the repository. No paid API or external service is required for the foundation.
 
 ## Local implementation status
 

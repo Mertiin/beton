@@ -1,4 +1,4 @@
 interface:
-  display_name: "Beton · Prestanda"
-  short_description: "Mät testtider och jämför prestanda i Beton"
-  default_prompt: "$beton-benchmark Mät körtiderna för Meridian, Burrow och editorn lokalt."
+  display_name: "Beton · Benchmark"
+  short_description: "Measure and compare Beton test timings"
+  default_prompt: "$beton-benchmark Measure local test runtimes for Meridian, Burrow and the editor."

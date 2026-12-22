@@ -1,6 +1,6 @@
 # Resume the Beton AI kit
 
-Reply in Swedish and keep technical files in English. See BETON-AI-PLAN.md. Approval covers E1 read-only inspection and E2 fixed stepping with typed input. Keep all work local on Windows. Do not change Ubuntu or GitHub. New engine scope needs approval. No push or deployment.
+Reply in English unless asked otherwise. Keep technical files in English. See BETON-AI-PLAN.md. Approval covers E1 read-only inspection and E2 fixed stepping with typed input. Keep all work local on Windows. Do not change Ubuntu or GitHub. New engine scope needs approval. No push or deployment.
 
 Use the original writable checkout. From games run node xtask.mjs resume, inspect git status and review relevant diffs. The latest local checkpoint supersedes this note. Preserve unrelated work and untracked sources. Keep node xtask.mjs as the entry point.
 
