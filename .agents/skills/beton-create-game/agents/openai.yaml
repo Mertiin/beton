@@ -1,4 +1,4 @@
 interface:
   display_name: "Beton · Create a Game"
-  short_description: "Plan and build a new game with Beton"
-  default_prompt: "$beton-create-game Propose a new game with testable goals based on my idea."
+  short_description: "Propose a Beton game in HTML and build it"
+  default_prompt: "$beton-create-game Present a new game proposal as an HTML file with testable goals based on my idea."
