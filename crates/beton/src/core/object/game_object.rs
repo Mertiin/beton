@@ -7,6 +7,13 @@ use crate::core::scene::Sprite;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GameObjectId(pub(crate) u32, pub(crate) u32);
 
+impl GameObjectId {
+    /// Build an id from raw slot index and generation (tests / tooling).
+    pub const fn from_raw(index: u32, generation: u32) -> Self {
+        Self(index, generation)
+    }
+}
+
 /// A game object with a local transform, optional sprite, and a game-defined tag.
 ///
 /// The frame loop does not integrate motion. Write [`GameObject::pos`],

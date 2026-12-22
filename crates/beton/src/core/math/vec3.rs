@@ -2,8 +2,10 @@
 
 use std::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
+use serde::{Deserialize, Serialize};
+
 /// A point or direction in world space.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Vec3 {
     /// X, right.
     pub x: f32,
@@ -64,6 +66,19 @@ impl Vec3 {
     /// Length.
     pub fn length(self) -> f32 {
         self.dot(self).sqrt()
+    }
+
+    /// Bounce an incoming velocity off a surface with an outward normal.
+    /// Restitution scales the rebound, while retention scales the tangent.
+    /// Separating velocities and zero normals leave the velocity unchanged.
+    pub fn bounce(self, normal: Self, restitution: f32, retention: f32) -> Self {
+        let n = normal.normalize();
+        let speed = self.dot(n);
+        if speed >= 0.0 {
+            return self;
+        }
+        let incoming = n * speed;
+        (self - incoming) * retention - incoming * restitution
     }
 
     /// Unit vector, or zero if the length is zero.

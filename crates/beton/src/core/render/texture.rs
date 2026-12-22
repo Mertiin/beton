@@ -172,6 +172,14 @@ impl Gfx {
         out
     }
 
+    /// Asset path previously registered for `id`, if it was loaded via [`Gfx::load_texture`].
+    pub fn path_for_texture(&self, id: TextureId) -> Option<&Path> {
+        self.by_path
+            .iter()
+            .find(|(_, &tid)| tid == id)
+            .map(|(path, _)| path.as_path())
+    }
+
     /// Register a PNG or JPEG path. Checks that the file exists; does not decode yet.
     ///
     /// Uses preloaded [`Game::assets`](crate::Game::assets) bytes when present (required on

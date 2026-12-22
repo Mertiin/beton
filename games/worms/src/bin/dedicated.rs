@@ -139,9 +139,14 @@ fn run() -> Result<(), String> {
                             }
                         }
                         TAG_NEED => {
+                            // Re-send GO first so a joiner who missed match-start
+                            // (dropped GO / late poll) still leaves the lobby.
+                            if match_state.is_some() {
+                                let _ = net.send(from, &encode_go(seed));
+                            }
                             if let Some(t) = &terrain {
                                 for chunk in encode_mask_chunks(&t.pack_solid()) {
-                                    let _ = net.broadcast(&chunk);
+                                    let _ = net.send(from, &chunk);
                                 }
                             }
                         }

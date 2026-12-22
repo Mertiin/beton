@@ -135,16 +135,62 @@ pub struct Match {
     rng: Rng,
 }
 
-impl Match {
-    pub fn new(terrain: &Terrain, seed: u64) -> Self {
-        let worms = std::array::from_fn(|i| {
+/// Editable level: dirt seed and worm spawn X positions.
+#[derive(Clone, Debug)]
+pub struct Level {
+    /// Terrain generator seed.
+    pub seed: u64,
+    /// World-space X for each of the eight worms.
+    pub spawn_x: [f32; WORM_COUNT],
+}
+
+impl Level {
+    /// Default spawn columns used by a hotseat match for `seed`.
+    pub fn generated(seed: u64) -> Self {
+        let spawn_x = std::array::from_fn(|i| {
             let team = if i < 4 { 0u8 } else { 1 };
             let slot = i % 4;
-            let x = if team == 0 {
+            if team == 0 {
                 MAP_W as f32 * (0.10 + slot as f32 * 0.08)
             } else {
                 MAP_W as f32 * (0.62 + slot as f32 * 0.08)
-            };
+            }
+        });
+        Self { seed, spawn_x }
+    }
+
+    /// Build dirt from [`Level::seed`] and plant ridge trees away from spawns.
+    pub fn build_terrain(&self) -> Terrain {
+        let mut terrain = Terrain::generate(self.seed);
+        terrain.plant_ridge_trees(&self.spawn_x);
+        terrain
+    }
+
+    /// Name shown in the editor hierarchy.
+    pub fn worm_name(index: usize) -> &'static str {
+        NAMES[index % WORM_COUNT]
+    }
+
+    /// Team for spawn index (0 = red, 1 = blue).
+    pub fn worm_team(index: usize) -> u8 {
+        if index < 4 {
+            0
+        } else {
+            1
+        }
+    }
+}
+
+impl Match {
+    pub fn new(terrain: &Terrain, seed: u64) -> Self {
+        Self::from_level(terrain, &Level::generated(seed))
+    }
+
+    /// Place worms from a level onto the terrain surface.
+    pub fn from_level(terrain: &Terrain, level: &Level) -> Self {
+        let worms = std::array::from_fn(|i| {
+            let team = Level::worm_team(i);
+            let x = level.spawn_x[i];
             let surface = terrain.surface_y(x as i32).unwrap_or(80.0);
             let mut body = Body::at(x, surface + WORM_H * 0.5);
             body.facing = if team == 0 { 1.0 } else { -1.0 };
@@ -176,7 +222,7 @@ impl Match {
             projs: Vec::new(),
             crate_box: None,
             blasts: Vec::new(),
-            rng: Rng::new(seed ^ 0xA11C_E5),
+            rng: Rng::new(level.seed ^ 0xA11C_E5),
         }
     }
 
@@ -598,7 +644,9 @@ impl Match {
                 let d = (dx * dx + dy * dy).sqrt();
                 if d < reach {
                     let falloff = 1.0 - (d / reach).clamp(0.0, 1.0);
-                    worm.body.hp = (worm.body.hp - damage * falloff).max(0.0);
+                    let dealt = damage * falloff;
+                    worm.body.launch_from_blast(Vec3::new(dx, dy, 0.0), dealt);
+                    worm.body.hp = (worm.body.hp - dealt).max(0.0);
                     if worm.body.hp <= 0.0 {
                         worm.body.alive = false;
                     }
@@ -795,7 +843,9 @@ fn clamp_aim(mut a: f32) -> f32 {
 }
 
 fn step_one(proj: &mut Projectile, terrain: &Terrain, wind: f32, water_y: f32, dt: f32) -> Fly {
-    proj.vel.x += wind * dt;
+    // Wind roll stays in [-48, 48); multiplier makes arcs visibly drift.
+    const WIND_FORCE: f32 = 2.5;
+    proj.vel.x += wind * WIND_FORCE * dt;
     proj.vel.y -= 140.0 * proj.gravity * dt;
     let bounce = matches!(proj.kind, Kind::Fuse | Kind::Cluster);
     // Bananas are contact-only — short child fuses used to airburst the splits.
@@ -807,7 +857,8 @@ fn step_one(proj: &mut Projectile, terrain: &Terrain, wind: f32, water_y: f32, d
     } else {
         proj.age >= 0.06
     };
-    let steps = ((proj.vel.length() * dt).max(1.0) as i32).clamp(1, 12);
+    // At most half a terrain cell per sample, including high-speed shots.
+    let steps = ((proj.vel.length() * dt * 2.0).ceil() as i32).clamp(1, 4096);
     let sub = dt / steps as f32;
     for _ in 0..steps {
         let prev = proj.pos;
@@ -848,16 +899,22 @@ fn step_one(proj: &mut Projectile, terrain: &Terrain, wind: f32, water_y: f32, d
         if !bounce {
             return Fly::Hit(proj.pos);
         }
-        // Fuse / cluster: push out of dirt and dampen (roll / bounce).
+        // Probe each axis separately so walls and ceilings also reflect a grenade.
+        let blocked = |x, y| {
+            let (col, row) = Terrain::world_to_cell(x, y);
+            terrain.solid_at(col, row)
+        };
+        let normal = match (blocked(proj.pos.x, prev.y), blocked(prev.x, proj.pos.y)) {
+            (true, false) => Vec3::X * -proj.vel.x.signum(),
+            (false, true) => Vec3::Y * -proj.vel.y.signum(),
+            _ => -proj.vel,
+        };
         proj.pos = prev;
         let (cx, cy) = Terrain::world_to_cell(proj.pos.x, proj.pos.y);
         if terrain.solid_at(cx, cy) {
             proj.pos.y += 1.0;
         }
-        if proj.vel.y < 0.0 {
-            proj.vel.y = -proj.vel.y * 0.35;
-        }
-        proj.vel.x *= 0.75;
+        proj.vel = proj.vel.bounce(normal, 0.35, 0.75);
         if proj.vel.length() < 8.0 {
             proj.vel.x *= 0.5;
             proj.vel.y = 0.0;
@@ -971,6 +1028,62 @@ mod tests {
             w.body.grounded = true;
         }
         (terrain, m)
+    }
+
+    #[test]
+    fn idle_worms_stay_planted_on_generated_slopes() {
+        for seed in [0xA11C_E + 0x9E37_79B9, 3, 8, 24] {
+            let level = Level::generated(seed);
+            let terrain = level.build_terrain();
+            let mut m = Match::from_level(&terrain, &level);
+            for _ in 0..60 {
+                m.integrate_bodies(&terrain, Control::default(), true, DT);
+            }
+            let settled = m.worms.each_ref().map(|w| w.body.pos);
+            for tick in 0..180 {
+                m.integrate_bodies(&terrain, Control::default(), true, DT);
+                for (w, pos) in m.worms.iter().zip(settled) {
+                    if w.body.alive {
+                        assert_eq!(w.body.pos, pos, "{} moved on tick {tick}, seed {seed}", w.name);
+                        assert!(w.body.grounded, "{} lost contact on tick {tick}, seed {seed}", w.name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn blast_launches_survivors_outward_and_they_land() {
+        let (mut terrain, mut m) = dry_floor(3);
+        for (i, x) in [95., 105., 115., 150.].into_iter().enumerate() {
+            m.worms[i].body = Body::at(x, 45.);
+        }
+        m.blast_at(&mut terrain, Vec3::new(100., 45., 0.), 18., 45., 0);
+        assert!(m.worms[0].body.vel.x < 0.);
+        assert!(m.worms[1].body.vel.x > m.worms[2].body.vel.x);
+        assert_eq!(m.worms[3].body.vel, Vec3::ZERO);
+        for _ in 0..120 {
+            m.integrate_bodies(&terrain, Control::default(), false, DT);
+        }
+        assert!(m.worms[0].body.pos.x < 85.);
+        assert!(m.worms[1].body.pos.x > 115.);
+        assert!(m.worms[1].body.grounded);
+        assert_eq!(m.worms[1].body.vel.x, 0.);
+    }
+
+    #[test]
+    fn fast_grenade_reflects_off_one_cell_wall() {
+        let mut terrain = Terrain::empty();
+        for row in 0..MAP_H as i32 {
+            terrain.set_solid(100, row, true);
+        }
+        let mut p = Projectile {
+            pos: Vec3::new(80., 100., 0.), vel: Vec3::new(2400., 0., 0.),
+            kind: Kind::Fuse, fuse: 2., ttl: 3., age: 1., owner: 0,
+            radius: 14., damage: 20., gravity: 0., weapon: 1, generation: 0,
+        };
+        assert!(matches!(step_one(&mut p, &terrain, 0., 0., DT), Fly::Keep));
+        assert!(p.pos.x < 100. && p.vel.x < 0.);
     }
 
     #[test]

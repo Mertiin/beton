@@ -120,7 +120,7 @@ impl Gfx {
                     module: vertex_module,
                     entry_point: Some("vs"),
                     buffers: &[
-                        Some(wgpu::VertexBufferLayout {
+                        wgpu::VertexBufferLayout {
                             array_stride: 4 * float_size,
                             step_mode: wgpu::VertexStepMode::Vertex,
                             attributes: &[
@@ -135,8 +135,8 @@ impl Gfx {
                                     format: wgpu::VertexFormat::Float32x2,
                                 },
                             ],
-                        }),
-                        Some(wgpu::VertexBufferLayout {
+                        },
+                        wgpu::VertexBufferLayout {
                             array_stride: 14 * float_size,
                             step_mode: wgpu::VertexStepMode::Instance,
                             attributes: &[
@@ -166,7 +166,7 @@ impl Gfx {
                                     format: wgpu::VertexFormat::Float32x4,
                                 },
                             ],
-                        }),
+                        },
                     ],
                     compilation_options: Default::default(),
                 },

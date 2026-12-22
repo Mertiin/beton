@@ -3,7 +3,7 @@
 //! Signaling frames are binary tags on the WebSocket. Game bytes ride two SCTP
 //! channels over UDP: `"rel"` (reliable ordered) and `"dg"` (unreliable unordered).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -504,6 +504,10 @@ fn run_webrtc_peer<S: Read + Write>(
     let mut channels = ChannelMap::new();
     let mut closing = false;
     let mut buf = vec![0u8; 2000];
+    // Keep outbound until the data channel can accept it. The old path drained
+    // mpsc and dropped bytes when the channel was missing or write failed, so a
+    // joiner could miss TAG_GO while the leader still started.
+    let mut outbound: VecDeque<Outbound> = VecDeque::new();
 
     if is_host {
         let mut change = rtc.sdp_api();
@@ -529,27 +533,16 @@ fn run_webrtc_peer<S: Read + Write>(
     }
 
     while !stop.load(Ordering::SeqCst) && !closing {
-        // Outbound game bytes (buffered until channels open).
         loop {
+            if outbound.len() >= 64 {
+                break;
+            }
             match rx.try_recv() {
-                Ok(Outbound::Reliable(bytes)) => {
-                    if let Some(id) = channels.rel {
-                        if let Some(mut ch) = rtc.channel(id) {
-                            let _ = ch.write(true, &bytes);
-                        }
-                    }
-                }
-                Ok(Outbound::Unreliable(bytes)) => {
-                    if let Some(id) = channels.dg {
-                        if let Some(mut ch) = rtc.channel(id) {
-                            let _ = ch.write(true, &bytes);
-                        }
-                    }
-                }
                 Ok(Outbound::Close) => {
-                    closing = true;
+                    outbound.push_back(Outbound::Close);
                     break;
                 }
+                Ok(msg) => outbound.push_back(msg),
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     closing = true;
@@ -561,7 +554,46 @@ fn run_webrtc_peer<S: Read + Write>(
             break;
         }
 
-        // Drain str0m output.
+        // Write one pending message at a time, flushing transmits so GO + MASK
+        // bursts do not silently fail inside str0m.
+        while let Some(msg) = outbound.pop_front() {
+            match msg {
+                Outbound::Close => {
+                    closing = true;
+                    break;
+                }
+                Outbound::Reliable(bytes) => {
+                    if !write_channel(&mut rtc, channels.rel, &bytes) {
+                        outbound.push_front(Outbound::Reliable(bytes));
+                        break;
+                    }
+                }
+                Outbound::Unreliable(bytes) => {
+                    if !write_channel(&mut rtc, channels.dg, &bytes) {
+                        outbound.push_front(Outbound::Unreliable(bytes));
+                        break;
+                    }
+                }
+            }
+            flush_rtc_transmits(
+                &mut rtc,
+                &udp,
+                &mut channels,
+                events,
+                is_host,
+                from,
+                peer,
+                &mut closing,
+            );
+            if closing {
+                break;
+            }
+        }
+        if closing {
+            break;
+        }
+
+        // Drain remaining str0m output.
         let mut timeout = Duration::from_millis(20);
         loop {
             match rtc.poll_output() {
@@ -692,6 +724,46 @@ fn run_webrtc_peer<S: Read + Write>(
     }
 
     Ok(())
+}
+
+fn write_channel(rtc: &mut Rtc, id: Option<ChannelId>, bytes: &[u8]) -> bool {
+    let Some(id) = id else {
+        return false;
+    };
+    let Some(mut ch) = rtc.channel(id) else {
+        return false;
+    };
+    ch.write(true, bytes).is_ok()
+}
+
+fn flush_rtc_transmits(
+    rtc: &mut Rtc,
+    udp: &UdpIo,
+    channels: &mut ChannelMap,
+    events: &Mutex<Vec<NetEvent>>,
+    is_host: bool,
+    from: PeerId,
+    peer: PeerId,
+    closing: &mut bool,
+) {
+    loop {
+        match rtc.poll_output() {
+            Ok(Output::Timeout(_)) => break,
+            Ok(Output::Transmit(t)) => {
+                let _ = udp.send_to(&t.contents, t.destination);
+            }
+            Ok(Output::Event(ev)) => {
+                handle_rtc_event(ev, channels, events, is_host, from, peer, closing);
+                if *closing {
+                    break;
+                }
+            }
+            Err(_) => {
+                *closing = true;
+                break;
+            }
+        }
+    }
 }
 
 fn handle_rtc_event(

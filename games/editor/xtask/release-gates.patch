@@ -1,0 +1,24 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -17,3 +17,8 @@
+ jobs:
++  verify:
++    permissions:
++      contents: read
++    uses: ./.github/workflows/verify.yml
+   build:
++    needs: verify
+     runs-on: ubuntu-latest
+diff --git a/.github/workflows/deploy-worms-lobby.yml b/.github/workflows/deploy-worms-lobby.yml
+--- a/.github/workflows/deploy-worms-lobby.yml
++++ b/.github/workflows/deploy-worms-lobby.yml
+@@ -21,3 +21,8 @@
+ jobs:
++  verify:
++    permissions:
++      contents: read
++    uses: ./.github/workflows/verify.yml
+   deploy:
++    needs: verify
+     runs-on: ubuntu-latest

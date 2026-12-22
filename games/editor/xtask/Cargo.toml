@@ -1,0 +1,13 @@
+[workspace]
+
+[package]
+name = "beton-xtask"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+
+[profile.dev]
+incremental = false

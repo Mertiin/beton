@@ -12,12 +12,14 @@ readme = "README.md"
 publish = false
 
 [features]
+inspection = []
 default = ["png", "jpeg", "wav", "vorbis"]
 png = ["image/png"]
 jpeg = ["image/jpeg"]
 wav = ["rodio/hound"]
 vorbis = ["rodio/lewton"]
 physics = ["dep:rapier2d"]
+automation = []
 
 [dependencies]
 winit = { workspace = true }
@@ -28,6 +30,8 @@ web-time = { workspace = true }
 fontdue = { workspace = true }
 yoga-rs = { workspace = true }
 rapier2d = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [target.'cfg(all(not(target_arch = "wasm32"), windows))'.dependencies]
 pollster = { workspace = true }

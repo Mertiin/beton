@@ -32,14 +32,20 @@ Do not download Klein 9B. Those weights are gated behind the FLUX non-commercial
 
 ## Choose the model
 
-Read the script's printed file lists, or `GET /models/diffusion_models` and `/models/loras`.
+Read the script's printed file lists, or `GET /models/diffusion_models`, `/models/checkpoints`, and `/models/loras`.
 
 | Job | Use |
 | --- | --- |
-| Side-view vehicle, prop, or anything that must match across frames (tank, gun, tread cycle) | Largest installed **FLUX.2 Klein base** (filename contains `klein-base`). No walk-cycle LoRA. One reference image, then build the sheet in code. |
+| Crisp **pixel-art** game character / prop (Worms-style worm, HUD icon) | **SDXL 1.0** + `pixel-art-xl-v1.1.safetensors`. One pose per image at 1024², then pack/key/downscale in code (`sdxl_t2i.py`). Do not ask SDXL for multi-frame sheets. |
+| Soft cel / illustrative side-view vehicle or prop that must match across frames | Largest installed **FLUX.2 Klein base** (`klein-base`). No walk-cycle LoRA. One reference image, then build the sheet in code. |
 | Top-down character walk, jump, and facing rows | Klein **4B base** plus `pixel_4walk_small_flux2_klein_base_4b_v1` if that LoRA is installed. 512×512, then downscale ×4. |
 | Front/side/back turnaround of a person | `CharacterSheet` LoRA only when both that LoRA and Klein 9B base are installed. |
-| One picture, no sheet | Largest installed Klein **base**. |
+| One soft illustration, no sheet | Largest installed Klein **base**. |
+
+If SDXL + Pixel Art XL are missing, download:
+
+- `models/checkpoints/sd_xl_base_1.0.safetensors` from Hugging Face `stabilityai/stable-diffusion-xl-base-1.0`
+- `models/loras/pixel-art-xl-v1.1.safetensors` (Pixel Art XL v1.1)
 
 Rules:
 
@@ -48,6 +54,16 @@ Rules:
 - Do not use the 4-walk LoRA for vehicles, guns, or side-view sheets. It was trained on tiny top-down people.
 
 ## Generate
+
+### Pixel art (SDXL)
+
+```bash
+D:/ComfyUI/ComfyUI_windows_portable/python_embeded/python.exe .cursor/skills/best-local-sprite/scripts/sdxl_t2i.py --prefix ref --seed 1101 --prompt "pixel art, ..."
+```
+
+Default graph: Euler, CFG 7, 1024×1024, 28 steps, LoRA strength 1.0. Prompt should start with `pixel art`. Use a flat magenta (or solid) background for keying. For sheets: generate each pose alone, then pack with nearest-neighbor (see `games/worms/assets/_pack_comfy.py`). Downscale ×8 from 1024 for chunky pixels when targeting tiny HUD icons.
+
+### Soft illustration (Klein)
 
 Run [scripts/klein_t2i.py](scripts/klein_t2i.py) with the embedded Python the setup script printed. Pass `--unet`. Add `--lora` only when the table says to.
 

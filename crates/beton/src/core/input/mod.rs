@@ -30,7 +30,8 @@ pub struct Input {
 }
 
 impl Input {
-    pub(crate) fn begin_frame(&mut self) {
+    /// Clear edge-triggered keys and pointer edges for the next frame.
+    pub fn begin_frame(&mut self) {
         self.pressed.clear();
         self.released.clear();
         self.pointer_pressed = false;
@@ -38,7 +39,8 @@ impl Input {
         self.scroll_y = 0.0;
     }
 
-    pub(crate) fn key_event(&mut self, key: Key, is_pressed: bool) {
+    /// Record a key press or release.
+    pub fn key_event(&mut self, key: Key, is_pressed: bool) {
         if is_pressed {
             if self.down.insert(key) {
                 self.pressed.insert(key);
@@ -48,7 +50,8 @@ impl Input {
         }
     }
 
-    pub(crate) fn pointer_event(&mut self, is_pressed: bool) {
+    /// Record a left mouse press or release.
+    pub fn pointer_event(&mut self, is_pressed: bool) {
         if is_pressed {
             if !self.pointer_down {
                 self.pointer_pressed = true;
@@ -60,24 +63,29 @@ impl Input {
         }
     }
 
-    pub(crate) fn secondary_event(&mut self, is_pressed: bool) {
+    /// Record a right mouse press or release.
+    pub fn secondary_event(&mut self, is_pressed: bool) {
         self.secondary_down = is_pressed;
     }
 
-    pub(crate) fn middle_event(&mut self, is_pressed: bool) {
+    /// Record a middle mouse press or release.
+    pub fn middle_event(&mut self, is_pressed: bool) {
         self.middle_down = is_pressed;
     }
 
-    pub(crate) fn scroll(&mut self, dy: f32) {
+    /// Accumulate vertical scroll (positive = wheel up).
+    pub fn scroll(&mut self, dy: f32) {
         self.scroll_y += dy;
     }
 
-    pub(crate) fn cursor_moved(&mut self, x: f32, y: f32) {
+    /// Move the cursor in framebuffer pixels (origin top-left, Y down).
+    pub fn cursor_moved(&mut self, x: f32, y: f32) {
         self.cursor_px = [x, y];
         self.cursor_inside = true;
     }
 
-    pub(crate) fn cursor_left(&mut self) {
+    /// Mark the cursor as outside the view.
+    pub fn cursor_left(&mut self) {
         self.cursor_inside = false;
     }
 

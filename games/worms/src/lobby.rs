@@ -91,7 +91,6 @@ fn http_post_json<B: Serialize, T: for<'de> Deserialize<'de>>(
 
 #[cfg(target_arch = "wasm32")]
 fn xhr(method: &str, url: &str, body: Option<&str>) -> Result<String, String> {
-    use wasm_bindgen::JsCast;
     let xhr = web_sys::XmlHttpRequest::new().map_err(|e| format!("{e:?}"))?;
     xhr.open_with_async(method, url, false)
         .map_err(|e| format!("xhr open: {e:?}"))?;

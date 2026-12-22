@@ -16,6 +16,8 @@ pub const FALL_HURT: f32 = 160.0;
 pub struct Body {
     pub pos: Vec3,
     pub vel: Vec3,
+    // Keep blast momentum independent of walking and air steering.
+    shove_x: f32,
     pub grounded: bool,
     /// Frames spent with feet off dirt; airborne pose needs 2.
     pub air_frames: u8,
@@ -31,6 +33,7 @@ impl Body {
         Self {
             pos: Vec3::new(x, y, 0.0),
             vel: Vec3::ZERO,
+            shove_x: 0.0,
             grounded: true,
             air_frames: 0,
             facing: 1.0,
@@ -39,6 +42,18 @@ impl Body {
             alive: true,
             drowning: false,
         }
+    }
+    pub(crate) fn launch_from_blast(&mut self, offset: Vec3, damage: f32) {
+        let speed = (damage * 3.2).min(160.0);
+        if speed < 6.0 {
+            return;
+        }
+        let direction = offset.normalize();
+        self.shove_x = (self.shove_x + direction.x * speed).clamp(-160.0, 160.0);
+        self.vel.x = self.shove_x;
+        self.vel.y = (self.vel.y.max(0.0) + speed * (0.65 + 0.35 * direction.y)).min(160.0);
+        self.grounded = false;
+        self.air_frames = 2;
     }
 }
 
@@ -68,23 +83,49 @@ pub fn step_body(
         body.vel.y = JUMP_SPEED;
         body.grounded = false;
         body.air_frames = 2;
+        if wish_x != 0.0 {
+            let dir = wish_x.signum();
+            body.facing = dir;
+            body.vel.x = dir * WALK_SPEED;
+        }
     }
-    if can && wish_x != 0.0 && body.grounded {
+    if can && wish_x != 0.0 {
         let dir = wish_x.signum();
         body.facing = dir;
         let dx = dir * WALK_SPEED * dt;
         let nx = body.pos.x + dx;
         body.vel.x = dir * WALK_SPEED;
-        if !hits(terrain, nx, body.pos.y) {
+        if body.grounded {
+            if !hits(terrain, nx, body.pos.y) {
+                body.pos.x = nx;
+                body.travel += dx.abs();
+            } else if !hits(terrain, nx, body.pos.y + 2.0) {
+                body.pos.x = nx;
+                body.pos.y += 2.0;
+                body.travel += dx.abs();
+            }
+        } else if !hits(terrain, nx, body.pos.y) {
+            // Air steer — no step-up, just clear horizontal move.
             body.pos.x = nx;
-            body.travel += dx.abs();
-        } else if !hits(terrain, nx, body.pos.y + 2.0) {
-            body.pos.x = nx;
-            body.pos.y += 2.0;
-            body.travel += dx.abs();
+            body.travel += dx.abs() * 0.5;
         }
     } else if body.grounded {
         body.vel.x = 0.0;
+    }
+
+    if body.shove_x != 0.0 {
+        // Check the entire horizontal path, including thin crater walls.
+        let distance = body.shove_x * dt;
+        let steps = (distance.abs() * 2.0).ceil().max(1.0) as u32;
+        for _ in 0..steps {
+            let x = body.pos.x + distance / steps as f32;
+            if x < 4.0 || x > MAP_W as f32 - 4.0 || hits(terrain, x, body.pos.y) {
+                body.shove_x = 0.0;
+                break;
+            }
+            body.pos.x = x;
+        }
+        body.vel.x = body.shove_x + if can { wish_x.clamp(-1.0, 1.0) * WALK_SPEED } else { 0.0 };
     }
 
     if body.grounded {
@@ -105,6 +146,7 @@ pub fn step_body(
             let impact = -prev_vy;
             body.vel.y = 0.0;
             body.grounded = true;
+            body.air_frames = 0;
             if impact > FALL_HURT && body.alive {
                 let dmg = (impact - FALL_HURT) * 0.35;
                 body.hp = (body.hp - dmg).max(0.0);
@@ -117,7 +159,7 @@ pub fn step_body(
             body.pos.y -= body.vel.y * dt;
             body.vel.y = 0.0;
         }
-    } else if feet_on_ground(terrain, body.pos.x, body.pos.y) {
+    } else if body.vel.y <= 0.0 && feet_on_ground(terrain, body.pos.x, body.pos.y) {
         body.grounded = true;
         body.air_frames = 0;
         body.vel.y = 0.0;
@@ -128,6 +170,10 @@ pub fn step_body(
         }
     }
 
+    if body.grounded && body.shove_x != 0.0 {
+        body.shove_x = 0.0;
+        body.vel.x = 0.0;
+    }
     body.pos.x = body.pos.x.clamp(4.0, MAP_W as f32 - 4.0);
 
     if body.alive && (body.pos.y < water_y || body.pos.y < -WORM_H) {
@@ -147,34 +193,26 @@ pub fn step_body(
     out
 }
 
+// Support and penetration must test the same columns. On a slope a single
+// outside pixel can support the entire body, even if its center is over air.
+fn footprint(x: f32) -> std::ops::RangeInclusive<i32> {
+    let half = WORM_W * 0.5 - 0.2;
+    (x - half).floor() as i32..=(x + half).floor() as i32
+}
+
 fn hits(terrain: &Terrain, x: f32, y: f32) -> bool {
-    let left = x - WORM_W * 0.5 + 0.2;
     let bottom = y - WORM_H * 0.5 + 0.2;
-    let mut oy = 0.0;
-    while oy < WORM_H - 0.4 {
-        let mut ox = 0.0;
-        while ox < WORM_W - 0.4 {
-            let (c, r) = Terrain::world_to_cell(left + ox, bottom + oy);
-            if terrain.solid_at(c, r) {
-                return true;
-            }
-            ox += 1.5;
-        }
-        oy += 1.5;
-    }
-    false
+    let top = y + WORM_H * 0.5 - 0.2;
+    let (_, first) = Terrain::world_to_cell(x, top);
+    let (_, last) = Terrain::world_to_cell(x, bottom);
+    let columns = footprint(x);
+    (first..=last).any(|row| columns.clone().any(|col| terrain.solid_at(col, row)))
 }
 
 pub fn feet_on_ground(terrain: &Terrain, x: f32, y: f32) -> bool {
     let feet = y - WORM_H * 0.5 - 0.8;
-    let hw = WORM_W * 0.3;
-    for ox in [-hw, 0.0, hw] {
-        let (c, r) = Terrain::world_to_cell(x + ox, feet);
-        if terrain.solid_at(c, r) {
-            return true;
-        }
-    }
-    false
+    let (_, row) = Terrain::world_to_cell(x, feet);
+    footprint(x).any(|col| terrain.solid_at(col, row))
 }
 
 #[cfg(test)]
@@ -219,6 +257,22 @@ mod tests {
         assert!(peak > start + 4.0, "peak {peak} start {start}");
         assert!(body.grounded, "should land");
         assert!(body.hp > 99.0, "a hop should not hurt");
+    }
+
+    #[test]
+    fn jump_while_walking_moves_sideways() {
+        let t = floor_at(40.0);
+        let mut body = Body::at(80.0, 45.0);
+        let start_x = body.pos.x;
+        step_body(&mut body, &t, 0.0, 1.0, true, true, 1.0 / 60.0);
+        for _ in 0..40 {
+            step_body(&mut body, &t, 0.0, 1.0, false, true, 1.0 / 60.0);
+        }
+        assert!(
+            body.pos.x > start_x + 8.0,
+            "expected diagonal leap, dx={}",
+            body.pos.x - start_x
+        );
     }
 
     #[test]

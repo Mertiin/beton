@@ -210,13 +210,44 @@ impl World {
     ///
     /// With the `physics` feature, also drops the rigid-body simulation.
     pub fn clear(&mut self) {
-        self.slots.clear();
         self.free.clear();
+        for (index, slot) in self.slots.iter_mut().enumerate().rev() {
+            if slot.object.take().is_some() {
+                slot.generation = slot.generation.wrapping_add(1);
+            }
+            self.free.push(index as u32);
+        }
         self.components.clear_all();
         #[cfg(feature = "physics")]
         {
             self.physics = PhysicsSim::default();
         }
+    }
+
+    /// Empty replacement with the same handle invalidation as clear().
+    pub(super) fn replacement(&self) -> Self {
+        let mut next = Self::new();
+        next.slots = self
+            .slots
+            .iter()
+            .map(|slot| Slot {
+                generation: slot
+                    .generation
+                    .wrapping_add(u32::from(slot.object.is_some())),
+                object: None,
+            })
+            .collect();
+        next.free = (0..next.slots.len() as u32).rev().collect();
+        next
+    }
+
+    /// Drop every component store (and their values) while keeping game objects.
+    ///
+    /// Required before unloading a hot-reload plugin: component vtables live in
+    /// the plugin image. Call this after snapshotting the scene and before
+    /// dropping the `Library`.
+    pub fn drop_all_components(&mut self) {
+        self.components.clear_all();
     }
 
     /// Direct children of `id`.
@@ -313,7 +344,8 @@ impl World {
         }
     }
 
-    fn would_cycle(&self, child: GameObjectId, parent: GameObjectId) -> bool {
+    /// True if making `parent` the parent of `child` would create a cycle.
+    pub fn would_cycle(&self, child: GameObjectId, parent: GameObjectId) -> bool {
         let mut walk = Some(parent);
         let mut guard = 0u32;
         while let Some(id) = walk {
@@ -386,13 +418,11 @@ impl World {
 
     /// World-space AABB overlap using each object's `size * world_scale`.
     pub fn overlaps(&self, a: GameObjectId, b: GameObjectId) -> bool {
-        let (Some(pa), Some(sa), Some(oa)) =
-            (self.world_pos(a), self.world_scale(a), self.get(a))
+        let (Some(pa), Some(sa), Some(oa)) = (self.world_pos(a), self.world_scale(a), self.get(a))
         else {
             return false;
         };
-        let (Some(pb), Some(sb), Some(ob)) =
-            (self.world_pos(b), self.world_scale(b), self.get(b))
+        let (Some(pb), Some(sb), Some(ob)) = (self.world_pos(b), self.world_scale(b), self.get(b))
         else {
             return false;
         };
@@ -442,14 +472,36 @@ mod tests {
         let separated = bare(3.0, 0.0, 2.0, 2.0);
         let overlapping = bare(1.0, 0.0, 2.0, 2.0);
         assert!(GameObject::aabb_overlaps(
-            a.pos, a.size, overlapping.pos, overlapping.size
+            a.pos,
+            a.size,
+            overlapping.pos,
+            overlapping.size
         ));
         assert!(!GameObject::aabb_overlaps(
-            a.pos, a.size, separated.pos, separated.size
+            a.pos,
+            a.size,
+            separated.pos,
+            separated.size
         ));
         assert!(!GameObject::aabb_overlaps(
-            a.pos, a.size, touching.pos, touching.size
+            a.pos,
+            a.size,
+            touching.pos,
+            touching.size
         ));
+    }
+
+    #[test]
+    fn clear_invalidates_even_recycled_ids() {
+        let mut world = World::new();
+        let first = world.spawn(bare(0., 0., 1., 1.));
+        world.despawn(first);
+        let second = world.spawn(bare(0., 0., 1., 1.));
+        world.clear();
+        let third = world.spawn(bare(0., 0., 1., 1.));
+        assert!(world.get(first).is_none());
+        assert!(world.get(second).is_none());
+        assert!(world.get(third).is_some());
     }
 
     #[test]
@@ -580,22 +632,12 @@ mod tests {
     fn insert_two_types_and_replace() {
         let mut world = World::new();
         let id = world.spawn(bare(0.0, 0.0, 1.0, 1.0));
-        assert!(world
-            .insert(id, Body { vel: Vec3::X })
-            .is_none());
-        assert!(world
-            .insert(id, Collider { radius: 0.5 })
-            .is_none());
+        assert!(world.insert(id, Body { vel: Vec3::X }).is_none());
+        assert!(world.insert(id, Collider { radius: 0.5 }).is_none());
         let old = world.insert(id, Body { vel: Vec3::Y });
         assert_eq!(old, Some(Body { vel: Vec3::X }));
-        assert_eq!(
-            world.get_component::<Body>(id).unwrap().vel,
-            Vec3::Y
-        );
-        assert_eq!(
-            world.get_component::<Collider>(id).unwrap().radius,
-            0.5
-        );
+        assert_eq!(world.get_component::<Body>(id).unwrap().vel, Vec3::Y);
+        assert_eq!(world.get_component::<Collider>(id).unwrap().radius, 0.5);
     }
 
     #[test]
@@ -682,9 +724,6 @@ mod tests {
         }));
         assert!(panicked.is_err());
         assert!(world.contains_component::<Body>(id));
-        assert_eq!(
-            world.get_component::<Body>(id).unwrap().vel,
-            Vec3::X
-        );
+        assert_eq!(world.get_component::<Body>(id).unwrap().vel, Vec3::X);
     }
 }

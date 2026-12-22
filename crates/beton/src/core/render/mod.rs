@@ -19,18 +19,30 @@ const FLOATS_PER_CORNER: usize = 4;
 const FLOATS_PER_INSTANCE: usize = 14;
 
 /// Why a frame was not presented.
-pub(crate) enum FrameError {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameError {
+    /// Try again on the next redraw.
     Retry,
+    /// The surface needs `configure` again.
     Reconfigure,
+    /// The surface or device was lost.
     Lost,
 }
 
-pub(crate) struct Renderer {
+struct SurfaceTarget {
     _window: Arc<winit::window::Window>,
     surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+}
+
+/// Sprite renderer for a window swapchain or an offscreen color target.
+pub struct Renderer {
+    surface: Option<SurfaceTarget>,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
     ui_camera_buffer: wgpu::Buffer,
@@ -61,7 +73,6 @@ impl Renderer {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: Some(&surface),
                 force_fallback_adapter: false,
-                apply_limit_buckets: false,
             })
             .await
             .map_err(|err| {
@@ -85,25 +96,18 @@ impl Renderer {
         let size = window.inner_size();
         let caps = surface.get_capabilities(&adapter);
         let format = choose_surface_format(&caps.formats)?;
-        let color_space = if caps
-            .color_spaces(format)
-            .contains(wgpu::SurfaceColorSpaces::SRGB)
-        {
-            wgpu::SurfaceColorSpace::Srgb
-        } else {
-            wgpu::SurfaceColorSpace::Auto
-        };
         let alpha = caps
             .alpha_modes
             .first()
             .copied()
             .ok_or_else(|| "surface exposes no alpha modes".to_string())?;
+        let width = size.width.max(1);
+        let height = size.height.max(1);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
-            color_space,
-            width: size.width.max(1),
-            height: size.height.max(1),
+            width,
+            height,
             present_mode: wgpu::PresentMode::Fifo,
             alpha_mode: alpha,
             view_formats: vec![],
@@ -111,6 +115,33 @@ impl Renderer {
         };
         surface.configure(&device, &config);
 
+        let (mut renderer, gfx) = Self::build(device, queue, format, width, height)?;
+        renderer.surface = Some(SurfaceTarget {
+            _window: window,
+            surface,
+            config,
+        });
+        Ok((renderer, gfx))
+    }
+
+    /// Build a renderer on an existing GPU device (for embedding in another window).
+    pub fn from_device(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+    ) -> Result<(Self, Gfx), String> {
+        Self::build(device, queue, format, width.max(1), height.max(1))
+    }
+
+    fn build(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+    ) -> Result<(Self, Gfx), String> {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sprite"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
@@ -197,7 +228,7 @@ impl Renderer {
                 entry_point: Some("vs"),
                 buffers: &[
                     // Slot 0: unit quad corners (per vertex).
-                    Some(wgpu::VertexBufferLayout {
+                    wgpu::VertexBufferLayout {
                         array_stride: FLOATS_PER_CORNER as u64 * float_size,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &[
@@ -212,9 +243,9 @@ impl Renderer {
                                 format: wgpu::VertexFormat::Float32x2,
                             },
                         ],
-                    }),
+                    },
                     // Slot 1: per-sprite instance.
-                    Some(wgpu::VertexBufferLayout {
+                    wgpu::VertexBufferLayout {
                         array_stride: FLOATS_PER_INSTANCE as u64 * float_size,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &[
@@ -244,7 +275,7 @@ impl Renderer {
                                 format: wgpu::VertexFormat::Float32x4,
                             },
                         ],
-                    }),
+                    },
                 ],
                 compilation_options: Default::default(),
             },
@@ -252,7 +283,7 @@ impl Renderer {
                 module: &shader,
                 entry_point: Some("fs"),
                 targets: &[Some(wgpu::ColorTargetState {
-                    format: config.format,
+                    format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
@@ -335,10 +366,9 @@ impl Renderer {
             mapped_at_creation: false,
         });
 
-        let (depth_texture, depth_view) =
-            create_depth(&device, config.width, config.height);
+        let (depth_texture, depth_view) = create_depth(&device, width, height);
 
-        let image_format = if config.format.is_srgb() {
+        let image_format = if format.is_srgb() {
             wgpu::TextureFormat::Rgba8UnormSrgb
         } else {
             wgpu::TextureFormat::Rgba8Unorm
@@ -348,7 +378,7 @@ impl Renderer {
             device.clone(),
             queue.clone(),
             image_format,
-            config.format,
+            format,
             texture_bind_group_layout.clone(),
             &camera_bind_group_layout,
             shader,
@@ -360,11 +390,12 @@ impl Renderer {
 
         Ok((
             Self {
-                _window: window,
-                surface,
+                surface: None,
                 device,
                 queue,
-                config,
+                width,
+                height,
+                format,
                 camera_buffer,
                 camera_bind_group,
                 ui_camera_buffer,
@@ -380,42 +411,66 @@ impl Renderer {
         ))
     }
 
-    pub(crate) fn resize(&mut self, width: u32, height: u32) {
+    /// Resize the color and depth targets.
+    pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
         }
-        self.config.width = width;
-        self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        self.width = width;
+        self.height = height;
+        if let Some(target) = self.surface.as_mut() {
+            target.config.width = width;
+            target.config.height = height;
+            target.surface.configure(&self.device, &target.config);
+        }
         let (depth_texture, depth_view) = create_depth(&self.device, width, height);
         self._depth_texture = depth_texture;
         self.depth_view = depth_view;
     }
 
-    pub(crate) fn aspect(&self) -> f32 {
-        self.config.width as f32 / self.config.height.max(1) as f32
+    /// Width over height of the current target.
+    pub fn aspect(&self) -> f32 {
+        self.width as f32 / self.height.max(1) as f32
     }
 
-    pub(crate) fn render(
+    /// Current target size in pixels.
+    pub fn size(&self) -> [u32; 2] {
+        [self.width, self.height]
+    }
+
+    /// Color format pipelines were built for.
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.format
+    }
+
+    /// Allocate an offscreen color texture that can be presented to a zgui surface.
+    pub fn create_color_texture(&self, width: u32, height: u32) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("beton-offscreen"),
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// Draw into a color view (window or offscreen).
+    pub fn render_into(
         &mut self,
+        color_view: &wgpu::TextureView,
         view_proj: Mat4,
         sprites: &[Sprite],
         ui_view_proj: Mat4,
         ui_sprites: &[Sprite],
         gfx: &Gfx,
-    ) -> Result<(), FrameError> {
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Err(FrameError::Retry);
-            }
-            wgpu::CurrentSurfaceTexture::Outdated => return Err(FrameError::Reconfigure),
-            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(FrameError::Lost);
-            }
-        };
-
+    ) {
         self.queue
             .write_buffer(&self.camera_buffer, 0, view_proj.as_bytes());
         self.queue
@@ -442,9 +497,6 @@ impl Renderer {
                 .write_buffer(&self.instance_buffer, 0, bytemuck::cast_slice(&floats));
         }
 
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -455,7 +507,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("sprites"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: color_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -492,7 +544,7 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ui"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: color_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -527,7 +579,36 @@ impl Renderer {
         }
 
         self.queue.submit(std::iter::once(encoder.finish()));
-        self.queue.present(frame);
+    }
+
+    pub(crate) fn render(
+        &mut self,
+        view_proj: Mat4,
+        sprites: &[Sprite],
+        ui_view_proj: Mat4,
+        ui_sprites: &[Sprite],
+        gfx: &Gfx,
+    ) -> Result<(), FrameError> {
+        let Some(target) = self.surface.as_ref() else {
+            return Err(FrameError::Lost);
+        };
+        let frame = match target.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Err(FrameError::Retry);
+            }
+            wgpu::CurrentSurfaceTexture::Outdated => return Err(FrameError::Reconfigure),
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(FrameError::Lost);
+            }
+        };
+
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.render_into(&view, view_proj, sprites, ui_view_proj, ui_sprites, gfx);
+        frame.present();
         Ok(())
     }
 }

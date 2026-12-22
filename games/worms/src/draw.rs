@@ -67,3 +67,21 @@ pub fn proj_draw(kind: u8) -> (u32, [f32; 2]) {
         _ => (4, [6.0, 6.0]), // bazooka shell
     }
 }
+
+/// ui_slot.png: normal / selected / disabled.
+pub fn slot_uv(kind: u32) -> [f32; 4] {
+    grid_uv(kind.min(2), 3, 0, 1, false)
+}
+
+/// wind.png is 72×24: plate [0..40), idle arrow [40..56), flash [56..72).
+pub const WIND_W: f32 = 72.0;
+pub const WIND_H: f32 = 24.0;
+
+pub fn wind_plate_uv() -> [f32; 4] {
+    [0.0 / WIND_W, 0.0, 40.0 / WIND_W, 1.0]
+}
+
+pub fn wind_arrow_uv(flash: bool) -> [f32; 4] {
+    let x0 = if flash { 56.0 } else { 40.0 };
+    [x0 / WIND_W, 6.0 / WIND_H, (x0 + 16.0) / WIND_W, 18.0 / WIND_H]
+}

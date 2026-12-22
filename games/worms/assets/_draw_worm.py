@@ -99,66 +99,68 @@ def ellipse(buf, w, cx, cy, rx, ry, color, shade_left=True):
 
 
 def worm_cell(phase):
-    """phase 0 idle, 1 scrunch, 2 extend, 3 airborne. Faces right.
+    """8-frame sheet, faces right. Feet on bottom row for grounded poses.
 
-    Drawn for a 10×14 on-screen size over a 6×10 hitbox: clear upright S-curve
-    with head, neck, hump, and floor-hugging tail.
+    0 idle, 1-3 walk (contact/pass/push), 4 crouch, 5 rise, 6 apex, 7 fall.
+    Drawn for ~10×14 on-screen over a 6×10 hitbox.
     """
     w, h = 16, 24
     buf = blank(w, h)
-    air = phase == 3
-    # Image Y grows down; feet sit on the bottom row so draw offset matches hitbox.
-    if phase == 0:
-        head = (12.0, 5.5, 3.8, 4.2)
-        neck = (11.0, 11.0, 2.8, 3.2)
-        hump = (6.5, 16.0, 3.8, 3.2)
-        tail = (2.8, 21.5, 4.8, 2.0)
-    elif phase == 1:
-        head = (12.0, 5.0, 3.8, 4.2)
-        neck = (11.2, 10.5, 2.8, 3.0)
-        hump = (8.0, 15.5, 3.4, 3.4)
-        tail = (5.5, 21.0, 3.4, 2.2)
-    elif phase == 2:
-        head = (11.5, 5.5, 3.8, 4.2)
-        neck = (10.0, 11.0, 2.6, 3.2)
-        hump = (5.0, 15.5, 4.0, 3.0)
-        tail = (1.4, 21.5, 5.2, 1.9)
-    else:
-        head = (11.5, 4.5, 3.6, 4.6)
-        neck = (10.5, 10.0, 2.6, 3.0)
-        hump = (7.0, 14.0, 3.2, 2.8)
-        tail = (4.5, 17.0, 3.2, 2.2)
-
+    # (head_cx, head_cy, head_rx, head_ry, neck..., hump..., tail..., body_span)
+    # body_span: how far the S-curve reaches left; air poses lift the tail.
+    poses = {
+        # idle — tall S, feet planted
+        0: ((12.2, 5.0, 3.6, 4.0), (11.0, 10.5, 2.6, 3.0), (7.0, 16.0, 3.6, 3.2), (3.0, 21.8, 4.6, 2.0), 8.5),
+        # walk contact — weight forward
+        1: ((12.5, 5.2, 3.5, 3.9), (11.4, 10.8, 2.5, 2.9), (8.2, 16.2, 3.2, 3.0), (4.5, 21.8, 3.6, 2.0), 7.0),
+        # walk pass — mid coil
+        2: ((11.8, 4.8, 3.6, 4.1), (10.2, 10.2, 2.7, 3.1), (5.5, 15.5, 3.8, 3.1), (2.0, 21.8, 5.0, 1.9), 9.5),
+        # walk push — stretch back
+        3: ((12.0, 5.1, 3.5, 4.0), (10.5, 10.6, 2.6, 3.0), (6.0, 16.0, 3.5, 3.0), (1.5, 21.8, 5.2, 2.0), 10.0),
+        # crouch / launch
+        4: ((11.5, 7.5, 3.8, 3.6), (10.5, 12.0, 2.8, 2.6), (8.0, 16.5, 4.0, 3.4), (5.0, 21.5, 4.0, 2.2), 6.0),
+        # rise
+        5: ((12.0, 3.5, 3.4, 4.4), (11.0, 9.0, 2.4, 3.2), (8.0, 13.5, 3.0, 2.6), (5.5, 17.0, 2.8, 2.0), 6.0),
+        # apex
+        6: ((11.5, 4.0, 3.5, 4.2), (10.5, 9.5, 2.5, 3.0), (7.5, 14.0, 3.2, 2.8), (5.0, 17.5, 3.0, 2.0), 6.0),
+        # fall
+        7: ((11.0, 4.5, 3.6, 4.0), (10.0, 10.0, 2.6, 3.0), (7.0, 14.5, 3.4, 2.8), (4.5, 18.5, 3.2, 2.2), 6.5),
+    }
+    head, neck, hump, tail, span = poses[phase]
+    air = phase >= 5
     for cx, cy, rx, ry in (tail, hump, neck, head):
         ellipse(buf, w, cx, cy, rx, ry, PINK)
 
-    for y in range(6, 23 if not air else 19):
-        t = (y - 6) / (16.0 if not air else 12.0)
-        if phase == 1:
-            cx = 12.0 - t * 5.5
-        elif phase == 2:
-            cx = 11.5 - t * 9.5
-        elif air:
-            cx = 11.5 - t * 6.0
-        else:
-            cx = 12.0 - t * 8.5
-        thick = 2.8 if 9 < y < 17 else 2.2
+    y0, y1 = (5, 19) if air else (6, 23)
+    for y in range(y0, y1):
+        t = (y - y0) / max(1.0, (y1 - y0 - 1))
+        cx = head[0] - t * span
+        if phase == 4:
+            cx = head[0] - t * span * 0.7
+        thick = 3.0 if 0.25 < t < 0.7 else 2.2
+        if phase == 4:
+            thick += 0.6
+        if phase == 5:
+            thick -= 0.3
         for x in range(int(cx - thick), int(cx + thick) + 1):
             if 0 <= x < w and get(buf, w, x, y)[3] == 0:
                 put(buf, w, x, y, PINK_DK if x < cx else PINK)
 
-    for ex, ey in ((9, 3), (12, 3)):
-        for y in range(ey, ey + 5):
+    # Eyes — shift with head.
+    hx, hy = int(head[0]), int(head[1] - 2)
+    for ex in (hx - 3, hx):
+        for y in range(hy, hy + 5):
             for x in range(ex, ex + 2):
                 put(buf, w, x, y, EYE)
-        put(buf, w, ex + 1, ey + 2, PUPIL)
-        put(buf, w, ex + 1, ey + 3, PUPIL)
-        put(buf, w, ex, ey - 1, BROW)
-        put(buf, w, ex + 1, ey - 1, BROW)
-    put(buf, w, 14, 7, PINK)
-    put(buf, w, 15, 8, PINK)
-    put(buf, w, 14, 9, BROW)
-    put(buf, w, 15, 9, BROW)
+        put(buf, w, ex + 1, hy + 2, PUPIL)
+        put(buf, w, ex + 1, hy + 3, PUPIL)
+        put(buf, w, ex, hy - 1, BROW)
+        put(buf, w, ex + 1, hy - 1, BROW)
+    # Snout.
+    put(buf, w, hx + 2, hy + 4, PINK)
+    put(buf, w, hx + 3, hy + 5, PINK)
+    put(buf, w, hx + 2, hy + 6, BROW)
+    put(buf, w, hx + 3, hy + 6, BROW)
 
     outline(buf, w, h)
     return buf
@@ -393,8 +395,8 @@ def sheet(cells, cw, ch, cols):
 
 
 def main():
-    worms = [worm_cell(i) for i in range(4)]
-    w, h, buf = sheet(worms, 16, 24, 4)
+    worms = [worm_cell(i) for i in range(8)]
+    w, h, buf = sheet(worms, 16, 24, 8)
     write_png(ROOT / "worm.png", w, h, buf)
 
     weapons = [weapon_cell(i) for i in range(7)]

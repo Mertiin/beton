@@ -1,0 +1,50 @@
+{
+  "objects": [
+    {
+      "name": "Level",
+      "parent": null,
+      "pos": [0.0, 0.0, 0.0],
+      "rotation": 0.0,
+      "scale": [1.0, 1.0],
+      "size": [32.0, 32.0],
+      "tag": 0,
+      "sprite": null,
+      "components": {}
+    },
+    {
+      "name": "Hero",
+      "parent": null,
+      "pos": [-40.0, 0.0, 0.0],
+      "rotation": 0.0,
+      "scale": [1.0, 1.0],
+      "size": [64.0, 64.0],
+      "tag": 1,
+      "sprite": {
+        "path": "assets/quad.png",
+        "color": [1.0, 1.0, 1.0, 1.0],
+        "uv": [0.0, 0.0, 1.0, 1.0]
+      },
+      "components": {
+        "Velocity": {
+          "linear": [40.0, 0.0, 0.0],
+          "angular": 0.5
+        }
+      }
+    },
+    {
+      "name": "Prop",
+      "parent": 0,
+      "pos": [80.0, 20.0, 0.0],
+      "rotation": 0.0,
+      "scale": [1.0, 1.0],
+      "size": [48.0, 48.0],
+      "tag": 0,
+      "sprite": {
+        "path": "assets/quad.png",
+        "color": [0.4, 0.8, 1.0, 1.0],
+        "uv": [0.0, 0.0, 1.0, 1.0]
+      },
+      "components": {}
+    }
+  ]
+}

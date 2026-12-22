@@ -27,6 +27,7 @@ cargo run --release -p ui
 cargo run --release -p brutal-pixels
 cargo run --release -p tanks
 cargo run --release -p worms
+cargo run --release -p editor
 ```
 
 Web (from `games/brutal-pixels`):
@@ -45,6 +46,7 @@ trunk serve --release
 - **brutal-pixels** — side-view tower auto-battler. Buy modules from the bottom bar onto your tower, FIGHT for auto combat (guns + walking units). HP resets each round; loadout persists. Click a mounted module twice to sell. R restarts after a win or loss.
 - **tanks** — hotseat two-tank duel. START from the menu. Arrows/WASD move and aim (fuel-limited), 1–9 pick a weapon, hold Space to charge and release to fire. Shells dig Liero-style dirt. R rebuilds the map. Web: `cd games/tanks && trunk serve --release`.
 - **worms** — two teams of four worms, hotseat or online. START from the menu (or Enter). A/D or arrows walk, W jumps, Up/Down aim, hold Space to charge and release to fire (shotgun fires on press), 1–4 or the badge row picks a weapon, Q skips, R restarts. HOST waits for up to three joiners on port 7778; JOIN dials an address. Or `worms host [PORT]` / `worms connect HOST:PORT`. The desktop host runs the match. A browser can join (`cd games/worms && trunk serve --release`) and cannot host.
+- **editor** — desktop scene editor (zgui). Author a `GameObject` hierarchy with transforms/sprites, save/load `.scene.json`, Play previews the scene in the viewport.
 - **minesweeper** — solo or online battle royale. Menu: **Join server** (always-on public room via `MINES_LOBBY` / `GET /api/minesweeper`) or Local. BR: 3 HP, 8s move deadline, mine resets board (−1 HP), clear hides a rival 6s; match auto-starts 10s after 2+ players. Web: `cd games/minesweeper && trunk serve --release`.
 
 Escape or the window close button exits.

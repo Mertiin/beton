@@ -1,5 +1,7 @@
 //! Linear and angular velocity component, plus a plain integrator.
 
+use serde::{Deserialize, Serialize};
+
 use crate::core::math::Vec3;
 
 #[cfg(feature = "physics")]
@@ -11,7 +13,7 @@ use super::world::World;
 /// Attach with [`World::insert`] and call [`integrate_velocities`]. With the
 /// `physics` feature, an object that also has a `RigidBody` is left for
 /// `step_rigid_bodies`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Velocity {
     /// Linear velocity (units / second).
     pub linear: Vec3,

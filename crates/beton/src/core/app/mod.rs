@@ -1,5 +1,11 @@
 //! Window, clock, and the `Game` loop.
 
+mod session;
+
+pub use session::Session;
+#[cfg(feature = "automation")]
+pub use session::FrameInput;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

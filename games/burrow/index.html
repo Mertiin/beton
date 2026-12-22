@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burrow · Cavern duel</title>
+<link data-trunk rel="rust" data-bin="burrow">
+<style>
+body{margin:0;overflow:hidden;background:#070605;display:grid;place-items:center;height:100dvh}
+canvas{image-rendering:pixelated;width:100vw!important;height:100dvh!important;outline:none;touch-action:none}
+dialog{background:#251a13;color:#fff0cc;border:3px solid #ffc64a;text-align:center;padding:24px;font:bold 16px monospace;max-width:min(420px,80vw)}
+dialog::backdrop{background:#080604bd}
+h2,output{color:#ffc64a;white-space:pre-line}
+output{display:block;margin:20px auto;line-height:1.6}
+button,input{font:inherit;padding:9px;border:2px solid #805b40;background:#4a3529;color:inherit;margin:4px;cursor:pointer}
+input{width:7em;background:#100c0b;cursor:text}
+button:hover,#host{color:#100c0b;background:#ffc64a}
+</style></head><body>
+<dialog id="lobby">
+<h2>BURROW / ONLINE DUEL</h2>
+<p>Both players use their own P1 controls and five saved P1 weapons.</p>
+<output aria-live="polite"></output>
+<form><input aria-label="Room code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="CODE"><button>JOIN</button>
+<br><button id="host" formnovalidate>HOST ROOM</button></form>
+<button id="leave">MAIN MENU</button>
+</dialog>
+<link data-trunk rel="copy-file" href="online.js">
+<script src="online.js"></script>
+</body></html>

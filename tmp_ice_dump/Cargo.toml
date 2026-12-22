@@ -1,0 +1,11 @@
+[package]
+name = "ice_dump"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+tungstenite = "0.24"
+ureq = { version = "2", features = ["json"] }
+serde_json = "1"
